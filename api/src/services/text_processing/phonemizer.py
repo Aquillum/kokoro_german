@@ -34,6 +34,11 @@ class EspeakBackend(PhonemizerBackend):
         Args:
             language: Language code ('en-us' or 'en-gb')
         """
+        # Log the resolved espeak language once per backend initialization
+        # so we can verify which espeak-ng voice ID is in use.
+        from loguru import logger
+        logger.info(f"Initializing EspeakBackend with language='{language}'")
+
         self.backend = phonemizer.backend.EspeakBackend(
             language=language, preserve_punctuation=True, with_stress=True
         )
@@ -76,7 +81,9 @@ def create_phonemizer(language: str = "a") -> PhonemizerBackend:
         Phonemizer backend instance
     """
     # Map language codes to espeak language codes
-    lang_map = {"a": "en-us", "b": "en-gb", "z": "z"}
+    # Espeak backend in phonemizer uses espeak-ng voice IDs (e.g., "de"),
+    # and does not accept "de-de".
+    lang_map = {"a": "en-us", "b": "en-gb", "d": "de", "z": "z"}
 
     if language not in lang_map:
         raise ValueError(f"Unsupported language code: {language}")
@@ -101,6 +108,9 @@ def phonemize(text: str, language: str = "a") -> str:
     
     if language not in phonemizers:
         phonemizers[language] = create_phonemizer(language)
+    # Log per request to make sure we see which language is used for each chunk
+    from loguru import logger
+    logger.debug(f"Phonemize language for this chunk: '{language}'")
     
     result = phonemizers[language].phonemize(text)
     # Final strip to ensure no leading/trailing spaces in phonemes

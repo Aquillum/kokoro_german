@@ -13,9 +13,9 @@ from .phonemizer import phonemize
 from .vocabulary import tokenize
 
 # Pre-compiled regex patterns for performance
-# Updated regex to be more strict and avoid matching isolated brackets
-# Only matches complete patterns like [word](/ipa/) and prevents catastrophic backtracking
-CUSTOM_PHONEMES = re.compile(r"(\[[^\[\]]*?\]\(\/[^\/\(\)]*?\/\))")
+# Match complete patterns like [word](/phonemes/). Allow broad IPA/ASCII content
+# between the slashes so custom phonemes are not read aloud.
+CUSTOM_PHONEMES = re.compile(r"(\[[^\[\]]+?\]\(/[^)]*?/\))")
 # Pattern to find pause tags like [pause:0.5s]
 PAUSE_TAG_PATTERN = re.compile(r"\[pause:(\d+(?:\.\d+)?)s\]", re.IGNORECASE)
 
@@ -47,14 +47,28 @@ def process_text_chunk(
         tokens = tokenize(text)
         t1 = time.time()
     else:
-        # Normal text processing pipeline
+        # Normal text processing pipeline, with optional inline custom phonemes.
         t0 = time.time()
         t1 = time.time()
 
-        t0 = time.time()
-        phonemes = phonemize(text, language)
-        # Strip phonemes result to ensure no extra spaces
-        phonemes = phonemes.strip()
+        # Split text by custom phoneme annotations, and phonemize only the plain text parts.
+        parts = CUSTOM_PHONEMES.split(text)
+        phoneme_parts: List[str] = []
+        for part in parts:
+            if not part:
+                continue
+            m = CUSTOM_PHONEMES.fullmatch(part)
+            if m:
+                # Extract phonemes between (/ and /)
+                ph = part.split("](/", 1)[1].rsplit("/)", 1)[0].strip()
+                if ph:
+                    phoneme_parts.append(ph)
+            else:
+                ph = phonemize(part, language).strip()
+                if ph:
+                    phoneme_parts.append(ph)
+
+        phonemes = " ".join(phoneme_parts).strip()
         t1 = time.time()
 
         t0 = time.time()
@@ -122,7 +136,7 @@ def get_sentence_info(
         full = full.strip()
         if not full:  # Skip if empty after stripping
             continue
-        tokens = process_text_chunk(full)
+        tokens = process_text_chunk(full, language=lang_code)
         results.append((full, tokens, len(tokens)))
     return results
 
@@ -217,7 +231,7 @@ async def smart_split(
 
                         full_clause = clause + comma
 
-                        tokens = process_text_chunk(full_clause)
+                        tokens = process_text_chunk(full_clause, language=lang_code)
                         count = len(tokens)
 
                         # If adding clause keeps us under max and not optimal yet

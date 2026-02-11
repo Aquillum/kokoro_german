@@ -21,7 +21,12 @@ from ..structures.schemas import NormalizationOptions
 from .audio import AudioNormalizer, AudioService
 from .streaming_audio_writer import StreamingAudioWriter
 from .text_processing import tokenize
-from .text_processing.text_processor import process_text_chunk, smart_split
+from .text_processing.text_processor import (
+    CUSTOM_PHONEMES,
+    process_text_chunk,
+    smart_split,
+)
+from .text_processing.vocabulary import decode_tokens
 
 
 class TTSService:
@@ -93,36 +98,70 @@ class TTSService:
                 # Generate audio using pre-warmed model
                 if isinstance(backend, KokoroV1):
                     chunk_index = 0
-                    # For Kokoro V1, pass text and voice info with lang_code
-                    async for chunk_data in self.model_manager.generate(
-                        chunk_text,
-                        (voice_name, voice_path),
-                        speed=speed,
-                        lang_code=lang_code,
-                        return_timestamps=return_timestamps,
-                    ):
-                        chunk_data.audio*=volume_multiplier
-                        # For streaming, convert to bytes
-                        if output_format:
-                            try:
-                                chunk_data = await AudioService.convert_audio(
-                                    chunk_data,
-                                    output_format,
-                                    writer,
-                                    speed,
-                                    chunk_text,
-                                    is_last_chunk=is_last,
-                                    normalizer=normalizer,
+                    # If custom phonemes are present, bypass KPipeline G2P and
+                    # synthesize directly from phoneme tokens.
+                    use_custom_phonemes = bool(CUSTOM_PHONEMES.search(chunk_text))
+                    if use_custom_phonemes and tokens:
+                        phoneme_str = decode_tokens(tokens)
+                        async for audio in backend.generate_from_tokens(
+                            phoneme_str,
+                            (voice_name, voice_path),
+                            speed=speed,
+                            lang_code=lang_code,
+                        ):
+                            chunk_data = AudioChunk(audio, word_timestamps=None)
+                            chunk_data.audio *= volume_multiplier
+                            if output_format:
+                                try:
+                                    chunk_data = await AudioService.convert_audio(
+                                        chunk_data,
+                                        output_format,
+                                        writer,
+                                        speed,
+                                        chunk_text,
+                                        is_last_chunk=is_last,
+                                        normalizer=normalizer,
+                                    )
+                                    yield chunk_data
+                                except Exception as e:
+                                    logger.error(f"Failed to convert audio: {str(e)}")
+                            else:
+                                chunk_data = AudioService.trim_audio(
+                                    chunk_data, chunk_text, speed, is_last, normalizer
                                 )
                                 yield chunk_data
-                            except Exception as e:
-                                logger.error(f"Failed to convert audio: {str(e)}")
-                        else:
-                            chunk_data = AudioService.trim_audio(
-                                chunk_data, chunk_text, speed, is_last, normalizer
-                            )
-                            yield chunk_data
-                        chunk_index += 1
+                            chunk_index += 1
+                    else:
+                        # For Kokoro V1, pass text and voice info with lang_code
+                        async for chunk_data in self.model_manager.generate(
+                            chunk_text,
+                            (voice_name, voice_path),
+                            speed=speed,
+                            lang_code=lang_code,
+                            return_timestamps=return_timestamps,
+                        ):
+                            chunk_data.audio*=volume_multiplier
+                            # For streaming, convert to bytes
+                            if output_format:
+                                try:
+                                    chunk_data = await AudioService.convert_audio(
+                                        chunk_data,
+                                        output_format,
+                                        writer,
+                                        speed,
+                                        chunk_text,
+                                        is_last_chunk=is_last,
+                                        normalizer=normalizer,
+                                    )
+                                    yield chunk_data
+                                except Exception as e:
+                                    logger.error(f"Failed to convert audio: {str(e)}")
+                            else:
+                                chunk_data = AudioService.trim_audio(
+                                    chunk_data, chunk_text, speed, is_last, normalizer
+                                )
+                                yield chunk_data
+                            chunk_index += 1
                 else:
                     # For legacy backends, load voice tensor
                     voice_tensor = await self._voice_manager.load_voice(

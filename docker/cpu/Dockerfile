@@ -35,6 +35,7 @@ RUN uv venv --python 3.10 && \
 # Copy project files including models
 COPY --chown=appuser:appuser api ./api
 COPY --chown=appuser:appuser web ./web
+COPY --chown=appuser:appuser docker/patches/kokoro/pipeline.py /app/patches/kokoro/pipeline.py
 COPY --chown=appuser:appuser docker/scripts/ ./
 RUN chmod +x ./entrypoint.sh
 
@@ -48,11 +49,14 @@ ENV PYTHONUNBUFFERED=1 \
     ESPEAK_DATA_PATH=/usr/share/espeak-ng-data \
     DEVICE="cpu"
 
-ENV DOWNLOAD_MODEL=true
+ENV DOWNLOAD_MODEL=false
 # Download model if enabled
 RUN if [ "$DOWNLOAD_MODEL" = "true" ]; then \
     python download_model.py --output api/src/models/v1_0; \
     fi
+
+# Patch kokoro pipeline to add German lang_code 'd'
+RUN cp /app/patches/kokoro/pipeline.py /app/.venv/lib/python3.10/site-packages/kokoro/pipeline.py
 
 # Run FastAPI server through entrypoint.sh
 CMD ["./entrypoint.sh"]

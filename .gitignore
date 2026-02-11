@@ -38,6 +38,9 @@ ENV/
 
 *.pth
 *.tar*
+api/src/models/
+api/src/models/**
+*.Zone.Identifier
 
 
 # Other project files

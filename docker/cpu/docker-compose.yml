@@ -1,4 +1,4 @@
-name: kokoro-fastapi-cpu
+name: kokoro-fastapi-cpu-de
 services:
   kokoro-tts:
     build:

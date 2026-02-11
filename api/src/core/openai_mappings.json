@@ -5,8 +5,8 @@
         "kokoro": "kokoro-v1_0"
     },
     "voices": {
-        "alloy": "am_v0adam",
-        "ash": "af_v0nicole",
+        "alloy": "df_eva",
+        "ash": "dm_bernd",
         "coral": "bf_v0emma",
         "echo": "af_v0bella",
         "fable": "af_sarah",
