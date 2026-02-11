@@ -41,6 +41,10 @@ ENV/
 api/src/models/
 api/src/models/**
 *.Zone.Identifier
+api/src/voices/
+api/src/voices/**
+voices/
+voices/**
 
 
 # Other project files
